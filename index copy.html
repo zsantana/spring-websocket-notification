@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pipeline de Projetos GitHub</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            overflow: hidden;
+            background: linear-gradient(180deg, #2c3e50 0%, #1a252f 100%);
+            height: 100vh;
+            height: 100dvh;
+            font-family: 'Segoe UI', sans-serif;
+        }
+        
+        /* Container principal */
+        .pipeline-container {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            padding: 15px;
+            gap: 8px;
+            overflow: hidden;
+            min-height: 0;
+        }
+        
+        /* Título */
+        .main-title {
+            text-align: center;
+            color: white;
+            font-size: 24px;
+            font-weight: bold;
+            padding: 10px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        
+        /* Cada nível/esteira */
+        .pipeline-level {
+            flex: 1;
+            min-height: 0;
+            position: relative;
+            background: linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.03) 100%);
+            border-radius: 12px;
+            border: 2px solid rgba(255,255,255,0.1);
+            overflow: hidden;
+        }
+        
+        .level-1 { background: linear-gradient(180deg, rgba(52,152,219,0.2) 0%, rgba(41,128,185,0.1) 100%); }
+        .level-2 { background: linear-gradient(180deg, rgba(155,89,182,0.2) 0%, rgba(142,68,173,0.1) 100%); }
+        .level-3 { background: linear-gradient(180deg, rgba(46,204,113,0.2) 0%, rgba(39,174,96,0.1) 100%); }
+        
+        /* Esteira de cada nível */
+        .conveyor {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 28px;
+            background: linear-gradient(180deg, #5a6c7d 0%, #3d4f5f 100%);
+            border-top: 2px solid #6b7d8f;
+        }
+        .conveyor::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: repeating-linear-gradient(90deg, #4a5a6a 0px, #4a5a6a 20px, #3d4d5d 20px, #3d4d5d 40px);
+            animation: conveyorMove 2s linear infinite;
+        }
+        @keyframes conveyorMove {
+            from { background-position: 0 0; }
+            to { background-position: 40px 0; }
+        }
+        
+        /* Labels dos níveis */
+        .level-label {
+            position: absolute;
+            top: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.6);
+            color: white;
+            padding: 8px 24px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+            z-index: 100;
+            backdrop-filter: blur(8px);
+            white-space: nowrap;
+        }
+        .level-1 .level-label { background: rgba(52,152,219,0.8); }
+        .level-2 .level-label { background: rgba(155,89,182,0.8); }
+        .level-3 .level-label { background: rgba(46,204,113,0.8); }
+        
+        /* Zonas de entrada/saída */
+        .zone {
+            position: absolute;
+            bottom: 32px;
+            width: 50px;
+            height: 60px;
+            border: 2px dashed rgba(255,255,255,0.3);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 9px;
+            color: rgba(255,255,255,0.6);
+            text-align: center;
+            z-index: 1;
+            background: rgba(0,0,0,0.2);
+        }
+        .zone-icon { font-size: 18px; margin-bottom: 2px; }
+        .zone-in { left: 10px; }
+        .zone-out { right: 10px; }
+        
+        /* Setas de fluxo entre níveis */
+        .flow-arrow {
+            position: absolute;
+            right: -30px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 30px;
+            color: rgba(255,255,255,0.3);
+            z-index: 50;
+        }
+        
+        /* Minion e pacote */
+        .minion-wrap {
+            position: absolute;
+            will-change: transform, left, top;
+            transform-origin: center bottom;
+            filter: drop-shadow(0 3px 6px rgba(0,0,0,0.4));
+            pointer-events: none;
+            z-index: 10;
+        }
+        .minion-wrap svg { overflow: visible; }
+        
+        .package {
+            position: absolute;
+            z-index: 5;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        .package svg { overflow: visible; }
+        
+        /* Contador geral - Cabeçalho */
+        .counter-panel {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            background: linear-gradient(180deg, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.6) 100%);
+            color: white;
+            padding: 10px 15px;
+            font-size: 13px;
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            flex-shrink: 0;
+        }
+        .counter-panel .counter-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .counter-panel .counter-item span {
+            font-weight: bold;
+        }
+        .counter-panel .counter-total {
+            border-left: 2px solid rgba(255,255,255,0.3);
+            padding-left: 20px;
+            margin-left: 5px;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        
+        /* Wrapper principal */
+        .main-wrapper {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+        }
+        
+        /* ========== RESPONSIVO ========== */
+        @media (max-width: 768px) {
+            .pipeline-container {
+                padding: 8px;
+                gap: 5px;
+            }
+            
+            .counter-panel {
+                gap: 10px;
+                padding: 6px 10px;
+                font-size: 10px;
+                flex-wrap: wrap;
+            }
+            .counter-panel .counter-total {
+                padding-left: 10px;
+                margin-left: 3px;
+                font-size: 11px;
+            }
+            
+            .level-label {
+                font-size: 10px;
+                padding: 4px 10px;
+                top: 4px;
+            }
+            
+            .zone {
+                width: 35px;
+                height: 45px;
+                font-size: 7px;
+                bottom: 25px;
+            }
+            .zone-icon { font-size: 12px; margin-bottom: 1px; }
+            .zone-in { left: 5px; }
+            .zone-out { right: 5px; }
+            
+            .conveyor {
+                height: 20px;
+            }
+            
+            .minion-wrap {
+                transform-origin: center bottom;
+            }
+            .minion-wrap svg {
+                width: 32px;
+                height: 64px;
+            }
+            
+            .package svg {
+                transform: scale(0.65);
+            }
+            
+            .pipeline-level {
+                border-radius: 8px;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .pipeline-container {
+                padding: 5px;
+                gap: 3px;
+            }
+            
+            .counter-panel {
+                gap: 6px;
+                padding: 5px 8px;
+                font-size: 8px;
+            }
+            .counter-panel .counter-total {
+                padding-left: 6px;
+                margin-left: 2px;
+                font-size: 9px;
+                border-left-width: 1px;
+            }
+            
+            .level-label {
+                font-size: 8px;
+                padding: 3px 8px;
+                top: 2px;
+            }
+            
+            .zone {
+                width: 28px;
+                height: 35px;
+                font-size: 6px;
+                border-width: 1px;
+                bottom: 16px;
+            }
+            .zone-icon { font-size: 10px; }
+            .zone-in { left: 3px; }
+            .zone-out { right: 3px; }
+            
+            .conveyor {
+                height: 14px;
+            }
+            
+            .minion-wrap svg {
+                width: 26px;
+                height: 52px;
+            }
+            
+            .package svg {
+                transform: scale(0.5);
+            }
+            
+            .pipeline-level {
+                border-radius: 6px;
+                border-width: 1px;
+            }
+        }
+        
+        /* Landscape em celular */
+        @media (max-height: 500px) and (orientation: landscape) {
+            .pipeline-container {
+                padding: 4px 8px;
+                gap: 3px;
+            }
+            
+            .counter-panel {
+                gap: 12px;
+                padding: 4px 12px;
+                font-size: 9px;
+            }
+            .counter-panel .counter-total {
+                padding-left: 12px;
+                font-size: 10px;
+            }
+            
+            .level-label {
+                font-size: 9px;
+                padding: 2px 8px;
+                top: 2px;
+            }
+            
+            .zone {
+                height: 30px;
+                width: 30px;
+                font-size: 6px;
+                bottom: 18px;
+            }
+            .zone-icon { font-size: 10px; }
+            
+            .conveyor {
+                height: 15px;
+            }
+            
+            .minion-wrap svg {
+                width: 24px;
+                height: 48px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="main-wrapper">
+    <div class="counter-panel" id="counterPanel">
+        <div class="counter-item">📂 Nível 1: <span id="count1">0</span></div>
+        <div class="counter-item">🔄 Nível 2: <span id="count2">0</span></div>
+        <div class="counter-item">🚀 Nível 3: <span id="count3">0</span></div>
+        <div class="counter-item counter-total">✅ Total: <span id="countTotal">0</span></div>
+    </div>
+    
+    <div class="pipeline-container">
+        <div class="pipeline-level level-1" id="level1">
+            <div class="level-label">📂 1 - Projetos no GitHub</div>
+            <div class="zone zone-in"><span class="zone-icon">📥</span>Entrada</div>
+            <div class="zone zone-out"><span class="zone-icon">📤</span>Saída</div>
+            <div class="conveyor"></div>
+        </div>
+        <div class="pipeline-level level-2" id="level2">
+            <div class="level-label">🔄 2 - Convertendo projetos</div>
+            <div class="zone zone-in"><span class="zone-icon">📥</span>Entrada</div>
+            <div class="zone zone-out"><span class="zone-icon">📤</span>Saída</div>
+            <div class="conveyor"></div>
+        </div>
+        <div class="pipeline-level level-3" id="level3">
+            <div class="level-label">🚀 3 - Entrega para GitHub</div>
+            <div class="zone zone-in"><span class="zone-icon">📥</span>Entrada</div>
+            <div class="zone zone-out"><span class="zone-icon">📤</span>Saída</div>
+            <div class="conveyor"></div>
+        </div>
+    </div>
+    </div>
+
+    <script>
+        // ========== CONFIGURAÇÃO ==========
+        const MINION_SPEED = 2.5;
+        const MINIONS_PER_LEVEL = 3;
+        const PACKAGE_COLORS = [
+            { box: '#e17055', tape: '#d63031', label: '#fab1a0' },
+            { box: '#00b894', tape: '#00a381', label: '#55efc4' },
+            { box: '#6c5ce7', tape: '#5541d1', label: '#a29bfe' },
+            { box: '#fdcb6e', tape: '#e17055', label: '#ffeaa7' },
+            { box: '#74b9ff', tape: '#0984e3', label: '#dfe6e9' },
+            { box: '#e84393', tape: '#c0392b', label: '#fd79a8' },
+        ];
+
+        // ========== VARIANTES MINION ==========
+        const MINION_VARIANTS = [
+            { eyes: 2, hair: 'spiky', smile: 'big' },
+            { eyes: 1, hair: 'tall', smile: 'small' },
+            { eyes: 2, hair: 'few', smile: 'open' },
+            { eyes: 1, hair: 'bald', smile: 'big' },
+            { eyes: 2, hair: 'messy', smile: 'teeth' },
+            { eyes: 1, hair: 'spiky', smile: 'small' },
+            { eyes: 2, hair: 'tall', smile: 'open' },
+            { eyes: 1, hair: 'few', smile: 'teeth' },
+            { eyes: 2, hair: 'bald', smile: 'big' },
+            { eyes: 1, hair: 'messy', smile: 'small' },
+        ];
+
+        // ========== CLASSE PACOTE ==========
+        class Package {
+            constructor(level) {
+                this.id = Package.nextId++;
+                this.level = level;
+                this.color = PACKAGE_COLORS[Math.floor(Math.random() * PACKAGE_COLORS.length)];
+                this.w = 28 + Math.random() * 10;
+                this.h = 20 + Math.random() * 8;
+                
+                const levelEl = level.element;
+                const rect = levelEl.getBoundingClientRect();
+                
+                this.x = Math.max(45, rect.width * 0.06);
+                // Posicionar pacote alinhado com a zona de entrada - responsivo
+                const pkgOffset = Math.min(55, rect.height * 0.35);
+                this.y = rect.height - pkgOffset - this.h;
+                
+                this.claimed = false;
+                this.pickedUp = false;
+                this.delivered = false;
+                this.element = this.createElement();
+                this.element.style.left = this.x + 'px';
+                this.element.style.top = this.y + 'px';
+                levelEl.appendChild(this.element);
+            }
+
+            createElement() {
+                const div = document.createElement('div');
+                div.className = 'package';
+                const c = this.color;
+                div.innerHTML = `
+                <svg width="${this.w}" height="${this.h}" viewBox="0 0 ${this.w} ${this.h}">
+                    <rect x="1" y="1" width="${this.w-2}" height="${this.h-2}" rx="2" ry="2"
+                        fill="${c.box}" stroke="${c.tape}" stroke-width="1"/>
+                    <rect x="0" y="${this.h/2 - 2}" width="${this.w}" height="4" fill="${c.tape}" opacity="0.7" rx="1"/>
+                    <rect x="${this.w/2 - 2}" y="0" width="4" height="${this.h}" fill="${c.tape}" opacity="0.7" rx="1"/>
+                </svg>`;
+                return div;
+            }
+
+            updatePosition(x, y) {
+                this.x = x;
+                this.y = y;
+                this.element.style.left = this.x + 'px';
+                this.element.style.top = this.y + 'px';
+            }
+
+            fadeOut() {
+                this.element.style.opacity = '0';
+                setTimeout(() => this.element.remove(), 400);
+            }
+        }
+        Package.nextId = 0;
+
+        // ========== CLASSE MINION ==========
+        class Minion {
+            constructor(index, level) {
+                this.index = index;
+                this.globalIndex = Minion.globalIndex++;
+                this.level = level;
+                this.variant = MINION_VARIANTS[this.globalIndex % MINION_VARIANTS.length];
+                this.element = this.createMinion();
+
+                const levelEl = level.element;
+                const rect = levelEl.getBoundingClientRect();
+                
+                this.levelWidth = rect.width;
+                // Posicionar minion alinhado com as zonas - responsivo
+                // Altura da esteira + zona = ~60-70% do fundo
+                const minionHeight = Math.min(95, rect.height * 0.6);
+                this.groundY = rect.height - minionHeight;
+                
+                const spacing = Math.min(80, rect.width / 6);
+                this.x = Math.max(80, rect.width * 0.1) + index * spacing + Math.random() * (spacing / 2);
+                this.y = this.groundY;
+                this.homeY = this.y;
+
+                this.vx = 0;
+                this.maxSpeed = MINION_SPEED + Math.random() * 0.8;
+                this.friction = 0.94;
+
+                this.tilt = 0;
+                this.bobPhase = Math.random() * Math.PI * 2;
+                this.bobSpeed = 0.05 + Math.random() * 0.02;
+                this.walkPhase = Math.random() * Math.PI * 2;
+                this.blinkTimer = 2 + Math.random() * 4;
+                this.isBlinking = false;
+                this.blinkDuration = 0;
+
+                this.pupilEls = this.element.querySelectorAll('.pupil');
+                this.mouthPath = this.element.querySelector('.mouth-path');
+                this.leftArm = this.element.querySelector('.arm-left');
+                this.rightArm = this.element.querySelector('.arm-right');
+                this.leftLeg = this.element.querySelector('.leg-left');
+                this.rightLeg = this.element.querySelector('.leg-right');
+                this.eyelidEls = this.element.querySelectorAll('.eyelid');
+                this.carryGroup = this.element.querySelector('.carry-package');
+
+                this.facingRight = true;
+                this.state = 'idle';
+                this.targetPackage = null;
+                this.idleTimer = 0.5 + Math.random() * 2;
+                this.pickUpTimer = 0;
+                this.idleWanderX = this.x;
+
+                this.element.style.left = this.x + 'px';
+                this.element.style.top = this.y + 'px';
+                levelEl.appendChild(this.element);
+            }
+
+            createMinion() {
+                const wrap = document.createElement('div');
+                wrap.className = 'minion-wrap';
+                const v = this.variant;
+                const W = 60, H = 95;
+                const cx = W / 2;
+
+                let hairSVG = '';
+                const hairY = 6;
+                if (v.hair === 'spiky') {
+                    hairSVG = `
+                        <line x1="${cx-5}" y1="${hairY}" x2="${cx-8}" y2="${hairY-10}" stroke="#2d3436" stroke-width="2" stroke-linecap="round"/>
+                        <line x1="${cx}" y1="${hairY}" x2="${cx}" y2="${hairY-13}" stroke="#2d3436" stroke-width="2" stroke-linecap="round"/>
+                        <line x1="${cx+5}" y1="${hairY}" x2="${cx+8}" y2="${hairY-10}" stroke="#2d3436" stroke-width="2" stroke-linecap="round"/>`;
+                } else if (v.hair === 'tall') {
+                    hairSVG = `<line x1="${cx}" y1="${hairY}" x2="${cx-2}" y2="${hairY-16}" stroke="#2d3436" stroke-width="2.5" stroke-linecap="round"/>`;
+                } else if (v.hair === 'few') {
+                    hairSVG = `
+                        <line x1="${cx-4}" y1="${hairY}" x2="${cx-6}" y2="${hairY-9}" stroke="#2d3436" stroke-width="1.5" stroke-linecap="round"/>
+                        <line x1="${cx+4}" y1="${hairY}" x2="${cx+6}" y2="${hairY-9}" stroke="#2d3436" stroke-width="1.5" stroke-linecap="round"/>`;
+                } else if (v.hair === 'messy') {
+                    hairSVG = `
+                        <line x1="${cx-7}" y1="${hairY}" x2="${cx-11}" y2="${hairY-8}" stroke="#2d3436" stroke-width="1.5" stroke-linecap="round"/>
+                        <line x1="${cx-2}" y1="${hairY}" x2="${cx-4}" y2="${hairY-12}" stroke="#2d3436" stroke-width="2" stroke-linecap="round"/>
+                        <line x1="${cx+3}" y1="${hairY}" x2="${cx+2}" y2="${hairY-13}" stroke="#2d3436" stroke-width="2" stroke-linecap="round"/>
+                        <line x1="${cx+7}" y1="${hairY}" x2="${cx+10}" y2="${hairY-7}" stroke="#2d3436" stroke-width="1.5" stroke-linecap="round"/>`;
+                }
+
+                let goggleSVG = '';
+                const eyeY = 26;
+                if (v.eyes === 1) {
+                    goggleSVG = `
+                        <rect x="0" y="${eyeY - 3}" width="${W}" height="6" fill="#636e72" rx="2"/>
+                        <circle cx="${cx}" cy="${eyeY}" r="11" fill="#7f8c8d" stroke="#2d3436" stroke-width="2"/>
+                        <circle cx="${cx}" cy="${eyeY}" r="8" fill="white" stroke="#2d3436" stroke-width="1"/>
+                        <circle class="pupil" cx="${cx}" cy="${eyeY}" r="4" fill="#6c5b3e"/>
+                        <circle class="pupil-dot" cx="${cx}" cy="${eyeY}" r="2" fill="#2d3436"/>
+                        <circle cx="${cx+2}" cy="${eyeY-2}" r="1.5" fill="white" opacity="0.8"/>
+                        <ellipse class="eyelid" cx="${cx}" cy="${eyeY - 4}" rx="8" ry="0" fill="#f1c232"/>`;
+                } else {
+                    const lx = cx - 8, rx = cx + 8;
+                    goggleSVG = `
+                        <rect x="0" y="${eyeY - 2}" width="${W}" height="4" fill="#636e72" rx="1"/>
+                        <rect x="${cx-3}" y="${eyeY - 4}" width="6" height="8" fill="#7f8c8d" rx="1" stroke="#2d3436" stroke-width="0.8"/>
+                        <circle cx="${lx}" cy="${eyeY}" r="9" fill="#7f8c8d" stroke="#2d3436" stroke-width="2"/>
+                        <circle cx="${rx}" cy="${eyeY}" r="9" fill="#7f8c8d" stroke="#2d3436" stroke-width="2"/>
+                        <circle cx="${lx}" cy="${eyeY}" r="6.5" fill="white" stroke="#2d3436" stroke-width="1"/>
+                        <circle cx="${rx}" cy="${eyeY}" r="6.5" fill="white" stroke="#2d3436" stroke-width="1"/>
+                        <circle class="pupil" cx="${lx}" cy="${eyeY}" r="3" fill="#6c5b3e"/>
+                        <circle class="pupil" cx="${rx}" cy="${eyeY}" r="3" fill="#6c5b3e"/>
+                        <circle class="pupil-dot" cx="${lx}" cy="${eyeY}" r="1.5" fill="#2d3436"/>
+                        <circle class="pupil-dot" cx="${rx}" cy="${eyeY}" r="1.5" fill="#2d3436"/>
+                        <circle cx="${lx+2}" cy="${eyeY-2}" r="1.2" fill="white" opacity="0.8"/>
+                        <circle cx="${rx+2}" cy="${eyeY-2}" r="1.2" fill="white" opacity="0.8"/>
+                        <ellipse class="eyelid" cx="${lx}" cy="${eyeY - 3}" rx="6.5" ry="0" fill="#f1c232"/>
+                        <ellipse class="eyelid" cx="${rx}" cy="${eyeY - 3}" rx="6.5" ry="0" fill="#f1c232"/>`;
+                }
+
+                const mouthY = 40;
+                let mouthSVG = `<path class="mouth-path" d="M ${cx-6} ${mouthY} Q ${cx} ${mouthY+7} ${cx+6} ${mouthY}" fill="none" stroke="#2d3436" stroke-width="1.5" stroke-linecap="round"/>`;
+
+                wrap.innerHTML = `
+                <svg width="${W}" height="${H + 25}" viewBox="0 0 ${W} ${H + 25}">
+                    <defs>
+                        <linearGradient id="bodyGrad${this.globalIndex}" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#FFE135"/>
+                            <stop offset="100%" stop-color="#F4C430"/>
+                        </linearGradient>
+                        <linearGradient id="overallGrad${this.globalIndex}" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#4A90D9"/>
+                            <stop offset="100%" stop-color="#2E6EB5"/>
+                        </linearGradient>
+                    </defs>
+
+                    <g class="carry-package" visibility="hidden" transform="translate(${cx - 12}, -5)">
+                        <rect x="0" y="0" width="24" height="18" rx="2" fill="#e17055" stroke="#d63031" stroke-width="1"/>
+                        <rect x="0" y="7" width="24" height="4" fill="#d63031" opacity="0.7" rx="1"/>
+                        <rect x="10" y="0" width="4" height="18" fill="#d63031" opacity="0.7" rx="1"/>
+                    </g>
+
+                    ${hairSVG}
+
+                    <g class="arm-left" transform-origin="${cx - 17} 42">
+                        <path d="M ${cx-16} 42 Q ${cx-24} 50 ${cx-20} 58" stroke="#F4C430" stroke-width="4" fill="none" stroke-linecap="round"/>
+                        <circle cx="${cx-20}" cy="59" r="3" fill="#2d3436"/>
+                    </g>
+                    <g class="arm-right" transform-origin="${cx + 17} 42">
+                        <path d="M ${cx+16} 42 Q ${cx+24} 50 ${cx+20} 58" stroke="#F4C430" stroke-width="4" fill="none" stroke-linecap="round"/>
+                        <circle cx="${cx+20}" cy="59" r="3" fill="#2d3436"/>
+                    </g>
+
+                    <rect x="${cx - 16}" y="7" width="32" height="54" rx="16" ry="16"
+                        fill="url(#bodyGrad${this.globalIndex})" stroke="#D4A017" stroke-width="1"/>
+                    <ellipse cx="${cx - 8}" cy="24" rx="3" ry="17" fill="white" opacity="0.15"/>
+
+                    <path d="M ${cx-16} 44 L ${cx-16} 54 Q ${cx-16} 61 ${cx-9} 61 L ${cx+9} 61 Q ${cx+16} 61 ${cx+16} 54 L ${cx+16} 44 Z"
+                        fill="url(#overallGrad${this.globalIndex})" stroke="#1e5fa0" stroke-width="1"/>
+                    <rect x="${cx-5}" y="49" width="10" height="7" rx="2" fill="#3a7cc7" stroke="#1e5fa0" stroke-width="0.6"/>
+                    <line x1="${cx-9}" y1="44" x2="${cx-7}" y2="37" stroke="#1e5fa0" stroke-width="2" stroke-linecap="round"/>
+                    <line x1="${cx+9}" y1="44" x2="${cx+7}" y2="37" stroke="#1e5fa0" stroke-width="2" stroke-linecap="round"/>
+                    <circle cx="${cx-7}" cy="37" r="1.5" fill="#b0bec5" stroke="#636e72" stroke-width="0.5"/>
+                    <circle cx="${cx+7}" cy="37" r="1.5" fill="#b0bec5" stroke="#636e72" stroke-width="0.5"/>
+
+                    ${goggleSVG}
+                    ${mouthSVG}
+
+                    <g class="leg-left" transform-origin="${cx - 6} 61">
+                        <rect x="${cx-8}" y="61" width="5" height="12" rx="2" fill="url(#overallGrad${this.globalIndex})" stroke="#1e5fa0" stroke-width="0.8"/>
+                        <ellipse cx="${cx-6}" cy="74" rx="5" ry="3" fill="#2d3436"/>
+                    </g>
+                    <g class="leg-right" transform-origin="${cx + 6} 61">
+                        <rect x="${cx+3}" y="61" width="5" height="12" rx="2" fill="url(#overallGrad${this.globalIndex})" stroke="#1e5fa0" stroke-width="0.8"/>
+                        <ellipse cx="${cx+6}" cy="74" rx="5" ry="3" fill="#2d3436"/>
+                    </g>
+                </svg>`;
+                return wrap;
+            }
+
+            findPackage() {
+                let best = null, bestDist = Infinity;
+                for (const pkg of this.level.packages) {
+                    if (pkg.claimed || pkg.delivered) continue;
+                    const d = Math.abs(pkg.x - this.x);
+                    if (d < bestDist) { bestDist = d; best = pkg; }
+                }
+                return best;
+            }
+
+            update(dt) {
+                const W = 60, cx = W / 2;
+                const rect = this.level.element.getBoundingClientRect();
+                this.levelWidth = rect.width;
+                const deliverX = this.levelWidth - Math.max(60, this.levelWidth * 0.08);
+                const spawnX = Math.max(55, this.levelWidth * 0.06);
+
+                switch (this.state) {
+                    case 'idle':
+                        this.idleTimer -= 0.016;
+                        if (Math.abs(this.x - this.idleWanderX) < 5) {
+                            this.idleWanderX = this.x - 20 + Math.random() * 40;
+                            this.idleWanderX = Math.max(100, Math.min(this.levelWidth - 100, this.idleWanderX));
+                        }
+                        this.moveToward(this.idleWanderX, this.maxSpeed * 0.25);
+
+                        if (this.idleTimer <= 0) {
+                            const pkg = this.findPackage();
+                            if (pkg) {
+                                pkg.claimed = true;
+                                this.targetPackage = pkg;
+                                this.state = 'goToPackage';
+                            } else {
+                                this.idleTimer = 0.3 + Math.random() * 0.5;
+                            }
+                        }
+                        break;
+
+                    case 'goToPackage':
+                        if (!this.targetPackage) { this.state = 'idle'; break; }
+                        const pkgCenterX = this.targetPackage.x + this.targetPackage.w / 2 - cx;
+                        this.moveToward(pkgCenterX, this.maxSpeed);
+
+                        if (Math.abs(this.x - pkgCenterX) < 6) {
+                            this.state = 'pickUp';
+                            this.pickUpTimer = 0.4;
+                        }
+                        break;
+
+                    case 'pickUp':
+                        this.pickUpTimer -= 0.016;
+                        this.vx *= 0.8;
+                        if (this.pickUpTimer <= 0) {
+                            this.targetPackage.pickedUp = true;
+                            this.targetPackage.element.style.opacity = '0';
+                            const c = this.targetPackage.color;
+                            const cg = this.carryGroup;
+                            cg.setAttribute('visibility', 'visible');
+                            cg.querySelector('rect').setAttribute('fill', c.box);
+                            cg.querySelector('rect').setAttribute('stroke', c.tape);
+                            cg.querySelectorAll('rect')[1].setAttribute('fill', c.tape);
+                            cg.querySelectorAll('rect')[2].setAttribute('fill', c.tape);
+                            this.state = 'deliver';
+                        }
+                        break;
+
+                    case 'deliver':
+                        this.moveToward(deliverX, this.maxSpeed * 0.7);
+
+                        if (Math.abs(this.x - deliverX) < 12) {
+                            this.carryGroup.setAttribute('visibility', 'hidden');
+                            if (this.targetPackage) {
+                                this.targetPackage.delivered = true;
+                                this.targetPackage.fadeOut();
+                                this.level.deliveredCount++;
+                                updateCounters();
+                                
+                                // Se não for o último nível, spawn pacote no próximo
+                                if (this.level.nextLevel) {
+                                    this.level.nextLevel.spawnPackage();
+                                }
+                            }
+                            this.targetPackage = null;
+                            this.state = 'goBack';
+                            this.idleWanderX = 100 + Math.random() * (this.levelWidth - 250);
+                        }
+                        break;
+
+                    case 'goBack':
+                        this.moveToward(this.idleWanderX, this.maxSpeed * 0.85);
+                        if (Math.abs(this.x - this.idleWanderX) < 12) {
+                            this.state = 'idle';
+                            this.idleTimer = 0.3 + Math.random() * 1.5;
+                        }
+                        break;
+                }
+
+                this.vx *= this.friction;
+                this.x += this.vx;
+                this.x = Math.max(20, Math.min(this.levelWidth - 50, this.x));
+
+                const speed = Math.abs(this.vx);
+
+                if (speed > 0.08) this.facingRight = this.vx > 0;
+                const flipX = this.facingRight ? 1 : -1;
+
+                let targetTilt = this.vx * 4;
+                targetTilt = Math.max(-10, Math.min(10, targetTilt));
+                this.tilt += (targetTilt - this.tilt) * 0.1;
+
+                this.bobPhase += this.bobSpeed * (1 + speed * 0.5);
+                const bob = Math.sin(this.bobPhase) * (0.8 + speed * 0.4);
+
+                const speedRatio = speed / (this.maxSpeed + 0.01);
+                const scX = 1 + speedRatio * 0.03;
+                const scY = 1 - speedRatio * 0.02;
+
+                this.element.style.left = this.x + 'px';
+                this.element.style.top = (this.y + bob) + 'px';
+                this.element.style.transform = `scaleX(${flipX * scX}) scaleY(${scY}) rotate(${this.tilt * flipX}deg)`;
+
+                if (speed > 0.1) {
+                    this.walkPhase += speed * 0.22;
+                    const la = Math.sin(this.walkPhase) * 16;
+                    const ra = Math.sin(this.walkPhase + Math.PI) * 16;
+                    this.leftLeg.setAttribute('transform', `rotate(${la} ${cx - 6} 61)`);
+                    this.rightLeg.setAttribute('transform', `rotate(${ra} ${cx + 6} 61)`);
+                } else {
+                    this.leftLeg.setAttribute('transform', `rotate(0 ${cx - 6} 61)`);
+                    this.rightLeg.setAttribute('transform', `rotate(0 ${cx + 6} 61)`);
+                }
+
+                if (this.state === 'deliver') {
+                    this.leftArm.setAttribute('transform', `rotate(-18 ${cx - 17} 42)`);
+                    this.rightArm.setAttribute('transform', `rotate(18 ${cx + 17} 42)`);
+                } else if (speed > 0.1) {
+                    const armL = Math.sin(this.walkPhase + Math.PI) * 12;
+                    const armR = Math.sin(this.walkPhase) * 12;
+                    this.leftArm.setAttribute('transform', `rotate(${armL} ${cx - 17} 42)`);
+                    this.rightArm.setAttribute('transform', `rotate(${armR} ${cx + 17} 42)`);
+                } else {
+                    this.leftArm.setAttribute('transform', `rotate(0 ${cx - 17} 42)`);
+                    this.rightArm.setAttribute('transform', `rotate(0 ${cx + 17} 42)`);
+                }
+
+                const lookX = this.vx * 2.5;
+                const maxP = this.variant.eyes === 1 ? 3 : 2;
+                const pOffX = Math.max(-maxP, Math.min(maxP, lookX));
+                this.pupilEls.forEach(p => { p.style.transform = `translate(${pOffX}px, 0px)`; });
+                this.element.querySelectorAll('.pupil-dot').forEach(p => { p.style.transform = `translate(${pOffX}px, 0px)`; });
+
+                this.blinkTimer -= 0.016;
+                if (this.blinkTimer <= 0 && !this.isBlinking) {
+                    this.isBlinking = true;
+                    this.blinkDuration = 0.15;
+                }
+                if (this.isBlinking) {
+                    this.blinkDuration -= 0.016;
+                    const maxRy = this.variant.eyes === 1 ? 8 : 6.5;
+                    const lidRy = this.blinkDuration > 0.075
+                        ? (0.15 - this.blinkDuration) / 0.075 * maxRy
+                        : this.blinkDuration / 0.075 * maxRy;
+                    this.eyelidEls.forEach(e => e.setAttribute('ry', lidRy));
+                    if (this.blinkDuration <= 0) {
+                        this.isBlinking = false;
+                        this.blinkTimer = 2 + Math.random() * 5;
+                        this.eyelidEls.forEach(e => e.setAttribute('ry', 0));
+                    }
+                }
+
+                if (this.mouthPath) {
+                    const mouthY = 40;
+                    if (this.state === 'deliver') {
+                        this.mouthPath.setAttribute('d', `M ${cx-4} ${mouthY+1} Q ${cx} ${mouthY+6} ${cx+4} ${mouthY+1}`);
+                    } else if (speed > 0.6) {
+                        this.mouthPath.setAttribute('d', `M ${cx-7} ${mouthY} Q ${cx} ${mouthY+10} ${cx+7} ${mouthY}`);
+                    } else {
+                        this.mouthPath.setAttribute('d', `M ${cx-5} ${mouthY} Q ${cx} ${mouthY+6} ${cx+5} ${mouthY}`);
+                    }
+                }
+            }
+
+            moveToward(targetX, speed) {
+                const dx = targetX - this.x;
+                const dist = Math.abs(dx);
+                const factor = Math.min(dist / 50, 1);
+                const accel = 0.12 * factor;
+                if (dx > 2) this.vx += accel * speed;
+                else if (dx < -2) this.vx -= accel * speed;
+            }
+        }
+        Minion.globalIndex = 0;
+
+        // ========== CLASSE NÍVEL ==========
+        class PipelineLevel {
+            constructor(levelNum, elementId) {
+                this.levelNum = levelNum;
+                this.element = document.getElementById(elementId);
+                this.packages = [];
+                this.minions = [];
+                this.deliveredCount = 0;
+                this.nextLevel = null;
+                this.spawnTimer = 0;
+            }
+
+            init() {
+                for (let i = 0; i < MINIONS_PER_LEVEL; i++) {
+                    this.minions.push(new Minion(i, this));
+                }
+                // Pacotes são criados via WebSocket no nível 1
+            }
+
+            spawnPackage() {
+                this.packages.push(new Package(this));
+            }
+
+            update(dt) {
+                // Pacotes do nível 1 são criados via WebSocket
+                for (const m of this.minions) {
+                    m.update(dt);
+                }
+            }
+        }
+
+        // ========== CONTADORES ==========
+        function updateCounters() {
+            document.getElementById('count1').textContent = levels[0].deliveredCount;
+            document.getElementById('count2').textContent = levels[1].deliveredCount;
+            document.getElementById('count3').textContent = levels[2].deliveredCount;
+            document.getElementById('countTotal').textContent = levels[2].deliveredCount;
+        }
+
+        // ========== INICIALIZAÇÃO ==========
+        const levels = [
+            new PipelineLevel(1, 'level1'),
+            new PipelineLevel(2, 'level2'),
+            new PipelineLevel(3, 'level3'),
+        ];
+
+        // Conectar níveis
+        levels[0].nextLevel = levels[1];
+        levels[1].nextLevel = levels[2];
+        levels[2].nextLevel = null;
+
+        // Inicializar após DOM carregado
+        setTimeout(() => {
+            levels.forEach(l => l.init());
+        }, 100);
+
+        // ========== WEBSOCKET ==========
+        let stompClient = null;
+        let wsConnected = false;
+
+        function conectarWebSocket() {
+            const socket = new SockJS('http://localhost:8080/ws-eventos');
+            stompClient = Stomp.over(socket);
+            
+            // Desabilitar logs do STOMP (opcional)
+            stompClient.debug = null;
+            
+            stompClient.connect({}, function(frame) {
+                console.log('WebSocket conectado: ' + frame);
+                wsConnected = true;
+                
+                // Inscrever em todos os eventos
+                stompClient.subscribe('/topic/eventos', function(message) {
+                    const evento = JSON.parse(message.body);
+                    processarEvento(evento);
+                });
+            }, function(error) {
+                console.error('Erro WebSocket:', error);
+                wsConnected = false;
+                // Tentar reconectar após 5 segundos
+                setTimeout(conectarWebSocket, 5000);
+            });
+        }
+
+        function processarEvento(evento) {
+            console.log('Evento recebido:', evento);
+            // Criar pacote no nível 1 quando receber evento
+            levels[0].spawnPackage();
+        }
+
+        // Conectar WebSocket após inicialização
+        setTimeout(conectarWebSocket, 200);
+
+        // ========== LOOP PRINCIPAL ==========
+        let lastTime = performance.now();
+        function animate(now) {
+            const dt = Math.min((now - lastTime) / 16.67, 3);
+            lastTime = now;
+
+            for (const level of levels) {
+                level.update(dt);
+            }
+
+            requestAnimationFrame(animate);
+        }
+        setTimeout(() => requestAnimationFrame(animate), 150);
+    </script>
+</body>
+</html>

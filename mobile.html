@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Pipeline GitHub - Mobile</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        :root {
+            --header-height: 8vmin;
+            --level-gap: 1vmin;
+            --padding: 2vmin;
+            --conveyor-height: 5vmin;
+            --zone-width: 10vmin;
+            --zone-height: 12vmin;
+            --minion-width: 8vmin;
+            --minion-height: 16vmin;
+            --package-scale: 0.6;
+        }
+        
+        html, body {
+            height: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            touch-action: none;
+        }
+        
+        body {
+            background: linear-gradient(180deg, #2c3e50 0%, #1a252f 100%);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        
+        /* Wrapper principal */
+        .main-wrapper {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            height: 100dvh;
+            overflow: hidden;
+        }
+        
+        /* Cabeçalho com contadores */
+        .counter-panel {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 2vmin;
+            background: linear-gradient(180deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.7) 100%);
+            color: white;
+            padding: 1.5vmin 2vmin;
+            font-size: clamp(8px, 2.2vmin, 14px);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            flex-shrink: 0;
+            min-height: var(--header-height);
+        }
+        
+        .counter-item {
+            display: flex;
+            align-items: center;
+            gap: 1vmin;
+            white-space: nowrap;
+        }
+        
+        .counter-item span {
+            font-weight: bold;
+        }
+        
+        .counter-total {
+            border-left: 2px solid rgba(255,255,255,0.3);
+            padding-left: 2vmin;
+            margin-left: 1vmin;
+            font-weight: bold;
+        }
+        
+        /* Container dos níveis */
+        .pipeline-container {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            padding: var(--padding);
+            gap: var(--level-gap);
+            overflow: hidden;
+            min-height: 0;
+        }
+        
+        /* Cada nível */
+        .pipeline-level {
+            flex: 1;
+            min-height: 0;
+            position: relative;
+            border-radius: 2vmin;
+            border: 1px solid rgba(255,255,255,0.15);
+            overflow: hidden;
+        }
+        
+        .level-1 { background: linear-gradient(180deg, rgba(52,152,219,0.25) 0%, rgba(41,128,185,0.12) 100%); }
+        .level-2 { background: linear-gradient(180deg, rgba(155,89,182,0.25) 0%, rgba(142,68,173,0.12) 100%); }
+        .level-3 { background: linear-gradient(180deg, rgba(46,204,113,0.25) 0%, rgba(39,174,96,0.12) 100%); }
+        
+        /* Esteira */
+        .conveyor {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: var(--conveyor-height);
+            background: linear-gradient(180deg, #5a6c7d 0%, #3d4f5f 100%);
+            border-top: 1px solid #6b7d8f;
+        }
+        
+        .conveyor::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: repeating-linear-gradient(90deg, #4a5a6a 0px, #4a5a6a 15px, #3d4d5d 15px, #3d4d5d 30px);
+            animation: conveyorMove 2s linear infinite;
+        }
+        
+        @keyframes conveyorMove {
+            from { background-position: 0 0; }
+            to { background-position: 30px 0; }
+        }
+        
+        /* Label do nível */
+        .level-label {
+            position: absolute;
+            top: 1vmin;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            padding: 1vmin 3vmin;
+            border-radius: 4vmin;
+            font-size: clamp(7px, 2vmin, 12px);
+            font-weight: bold;
+            z-index: 100;
+            white-space: nowrap;
+        }
+        
+        .level-1 .level-label { background: rgba(52,152,219,0.9); }
+        .level-2 .level-label { background: rgba(155,89,182,0.9); }
+        .level-3 .level-label { background: rgba(46,204,113,0.9); }
+        
+        /* Zonas de entrada/saída */
+        .zone {
+            position: absolute;
+            bottom: calc(var(--conveyor-height) + 0.5vmin);
+            width: var(--zone-width);
+            height: var(--zone-height);
+            border: 1px dashed rgba(255,255,255,0.4);
+            border-radius: 1.5vmin;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(5px, 1.5vmin, 9px);
+            color: rgba(255,255,255,0.7);
+            text-align: center;
+            z-index: 1;
+            background: rgba(0,0,0,0.25);
+        }
+        
+        .zone-icon {
+            font-size: clamp(10px, 3vmin, 18px);
+            margin-bottom: 0.5vmin;
+        }
+        
+        .zone-in { left: 1vmin; }
+        .zone-out { right: 1vmin; }
+        
+        /* Minion */
+        .minion-wrap {
+            position: absolute;
+            will-change: transform, left, top;
+            transform-origin: center bottom;
+            filter: drop-shadow(0 1vmin 2vmin rgba(0,0,0,0.4));
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .minion-wrap svg {
+            width: var(--minion-width);
+            height: var(--minion-height);
+            overflow: visible;
+        }
+        
+        /* Pacote */
+        .package {
+            position: absolute;
+            z-index: 5;
+            filter: drop-shadow(0 0.5vmin 1vmin rgba(0,0,0,0.4));
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        
+        .package svg {
+            width: 6vmin;
+            height: 4vmin;
+            overflow: visible;
+        }
+        
+        /* Orientação landscape forçada para melhor experiência */
+        @media (orientation: portrait) and (max-height: 500px) {
+            :root {
+                --minion-width: 6vmin;
+                --minion-height: 12vmin;
+                --zone-width: 8vmin;
+                --zone-height: 10vmin;
+            }
+        }
+        
+        /* Telas muito pequenas */
+        @media (max-height: 400px) {
+            :root {
+                --header-height: 10vmin;
+                --conveyor-height: 4vmin;
+                --minion-width: 5vmin;
+                --minion-height: 10vmin;
+                --zone-width: 7vmin;
+                --zone-height: 8vmin;
+            }
+            
+            .level-label {
+                font-size: clamp(6px, 1.8vmin, 10px);
+                padding: 0.5vmin 2vmin;
+            }
+        }
+        
+        /* Telas grandes (tablets) */
+        @media (min-width: 768px) {
+            :root {
+                --minion-width: 6vmin;
+                --minion-height: 12vmin;
+                --zone-width: 8vmin;
+                --zone-height: 10vmin;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="main-wrapper">
+        <div class="counter-panel" id="counterPanel">
+            <div class="counter-item">📂 N1: <span id="count1">0</span></div>
+            <div class="counter-item">🔄 N2: <span id="count2">0</span></div>
+            <div class="counter-item">🚀 N3: <span id="count3">0</span></div>
+            <div class="counter-item counter-total">✅ <span id="countTotal">0</span></div>
+        </div>
+        
+        <div class="pipeline-container">
+            <div class="pipeline-level level-1" id="level1">
+                <div class="level-label">📂 1 - Projetos GitHub</div>
+                <div class="zone zone-in"><span class="zone-icon">📥</span>In</div>
+                <div class="zone zone-out"><span class="zone-icon">📤</span>Out</div>
+                <div class="conveyor"></div>
+            </div>
+            <div class="pipeline-level level-2" id="level2">
+                <div class="level-label">🔄 2 - Convertendo</div>
+                <div class="zone zone-in"><span class="zone-icon">📥</span>In</div>
+                <div class="zone zone-out"><span class="zone-icon">📤</span>Out</div>
+                <div class="conveyor"></div>
+            </div>
+            <div class="pipeline-level level-3" id="level3">
+                <div class="level-label">🚀 3 - Entrega GitHub</div>
+                <div class="zone zone-in"><span class="zone-icon">📥</span>In</div>
+                <div class="zone zone-out"><span class="zone-icon">📤</span>Out</div>
+                <div class="conveyor"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ========== CONFIGURAÇÃO ==========
+        const MINION_SPEED = 2.5;
+        const MINIONS_PER_LEVEL = 3;
+        const PACKAGE_COLORS = [
+            { box: '#e17055', tape: '#d63031' },
+            { box: '#00b894', tape: '#00a381' },
+            { box: '#6c5ce7', tape: '#5541d1' },
+            { box: '#fdcb6e', tape: '#e17055' },
+            { box: '#74b9ff', tape: '#0984e3' },
+            { box: '#e84393', tape: '#c0392b' },
+        ];
+
+        const MINION_VARIANTS = [
+            { eyes: 2, hair: 'spiky', smile: 'big' },
+            { eyes: 1, hair: 'tall', smile: 'small' },
+            { eyes: 2, hair: 'few', smile: 'open' },
+            { eyes: 1, hair: 'bald', smile: 'big' },
+            { eyes: 2, hair: 'messy', smile: 'teeth' },
+            { eyes: 1, hair: 'spiky', smile: 'small' },
+            { eyes: 2, hair: 'tall', smile: 'open' },
+            { eyes: 1, hair: 'few', smile: 'teeth' },
+            { eyes: 2, hair: 'bald', smile: 'big' },
+            { eyes: 1, hair: 'messy', smile: 'small' },
+        ];
+
+        // Função para obter tamanho em vmin
+        function getVmin() {
+            return Math.min(window.innerWidth, window.innerHeight) / 100;
+        }
+
+        // ========== CLASSE PACOTE ==========
+        class Package {
+            constructor(level) {
+                this.id = Package.nextId++;
+                this.level = level;
+                this.color = PACKAGE_COLORS[Math.floor(Math.random() * PACKAGE_COLORS.length)];
+                
+                const levelEl = level.element;
+                const rect = levelEl.getBoundingClientRect();
+                const vmin = getVmin();
+                
+                // Tamanho proporcional
+                this.w = 6 * vmin;
+                this.h = 4 * vmin;
+                this.vmin = vmin;
+                
+                // Posição inicial na zona de entrada (centro da zona)
+                const conveyorH = 5 * vmin;
+                const zoneH = 12 * vmin;
+                const zoneW = 10 * vmin;
+                
+                this.x = 1 * vmin + zoneW / 2 - this.w / 2;
+                this.y = rect.height - conveyorH - zoneH / 2 - this.h / 2;
+                
+                this.claimed = false;
+                this.pickedUp = false;
+                this.delivered = false;
+                this.element = this.createElement();
+                this.updateVisualPosition();
+                levelEl.appendChild(this.element);
+            }
+
+            createElement() {
+                const div = document.createElement('div');
+                div.className = 'package';
+                const c = this.color;
+                div.innerHTML = `
+                <svg viewBox="0 0 30 22">
+                    <rect x="1" y="1" width="28" height="20" rx="2" ry="2"
+                        fill="${c.box}" stroke="${c.tape}" stroke-width="1"/>
+                    <rect x="0" y="9" width="30" height="4" fill="${c.tape}" opacity="0.7" rx="1"/>
+                    <rect x="13" y="0" width="4" height="22" fill="${c.tape}" opacity="0.7" rx="1"/>
+                </svg>`;
+                return div;
+            }
+
+            updateVisualPosition() {
+                this.element.style.left = this.x + 'px';
+                this.element.style.top = this.y + 'px';
+            }
+
+            fadeOut() {
+                this.element.style.opacity = '0';
+                setTimeout(() => this.element.remove(), 400);
+            }
+        }
+        Package.nextId = 0;
+
+        // ========== CLASSE MINION ==========
+        class Minion {
+            constructor(index, level) {
+                this.index = index;
+                this.globalIndex = Minion.globalIndex++;
+                this.level = level;
+                this.variant = MINION_VARIANTS[this.globalIndex % MINION_VARIANTS.length];
+                this.element = this.createMinion();
+
+                this.recalculatePosition();
+
+                this.vx = 0;
+                this.maxSpeed = MINION_SPEED + Math.random() * 0.8;
+                this.friction = 0.94;
+
+                this.tilt = 0;
+                this.bobPhase = Math.random() * Math.PI * 2;
+                this.bobSpeed = 0.05 + Math.random() * 0.02;
+                this.walkPhase = Math.random() * Math.PI * 2;
+                this.blinkTimer = 2 + Math.random() * 4;
+                this.isBlinking = false;
+                this.blinkDuration = 0;
+
+                this.pupilEls = this.element.querySelectorAll('.pupil');
+                this.mouthPath = this.element.querySelector('.mouth-path');
+                this.leftArm = this.element.querySelector('.arm-left');
+                this.rightArm = this.element.querySelector('.arm-right');
+                this.leftLeg = this.element.querySelector('.leg-left');
+                this.rightLeg = this.element.querySelector('.leg-right');
+                this.eyelidEls = this.element.querySelectorAll('.eyelid');
+                this.carryGroup = this.element.querySelector('.carry-package');
+
+                this.facingRight = true;
+                this.state = 'idle';
+                this.targetPackage = null;
+                this.idleTimer = 0.2 + Math.random() * 0.5 * this.index; // Stagger timers
+                this.pickUpTimer = 0;
+                // idleWanderX já definido em recalculatePosition
+
+                this.element.style.left = this.x + 'px';
+                this.element.style.top = this.y + 'px';
+                level.element.appendChild(this.element);
+            }
+
+            recalculatePosition() {
+                const levelEl = this.level.element;
+                const rect = levelEl.getBoundingClientRect();
+                const vmin = getVmin();
+                
+                this.levelWidth = rect.width;
+                this.vmin = vmin;
+                
+                // Altura do minion em vmin (16vmin)
+                const minionH = 16 * vmin;
+                const conveyorH = 5 * vmin;
+                const zoneH = 12 * vmin;
+                
+                // Posicionar minion com os pés alinhados ao centro da zona
+                this.groundY = rect.height - conveyorH - minionH + (minionH - zoneH) / 2 - 1 * vmin;
+                
+                // Posição X inicial - distribuir minions no meio do nível
+                const safeLeft = 15 * vmin;
+                const safeRight = this.levelWidth - 15 * vmin;
+                const safeWidth = safeRight - safeLeft;
+                const spacing = safeWidth / (MINIONS_PER_LEVEL + 1);
+                this.x = safeLeft + spacing * (this.index + 1);
+                this.y = this.groundY;
+                this.homeY = this.y;
+                this.idleWanderX = this.x;
+            }
+
+            createMinion() {
+                const wrap = document.createElement('div');
+                wrap.className = 'minion-wrap';
+                const v = this.variant;
+                const W = 60, H = 95;
+                const cx = W / 2;
+
+                let hairSVG = '';
+                const hairY = 6;
+                if (v.hair === 'spiky') {
+                    hairSVG = `
+                        <line x1="${cx-5}" y1="${hairY}" x2="${cx-8}" y2="${hairY-10}" stroke="#2d3436" stroke-width="2" stroke-linecap="round"/>
+                        <line x1="${cx}" y1="${hairY}" x2="${cx}" y2="${hairY-13}" stroke="#2d3436" stroke-width="2" stroke-linecap="round"/>
+                        <line x1="${cx+5}" y1="${hairY}" x2="${cx+8}" y2="${hairY-10}" stroke="#2d3436" stroke-width="2" stroke-linecap="round"/>`;
+                } else if (v.hair === 'tall') {
+                    hairSVG = `<line x1="${cx}" y1="${hairY}" x2="${cx-2}" y2="${hairY-16}" stroke="#2d3436" stroke-width="2.5" stroke-linecap="round"/>`;
+                } else if (v.hair === 'few') {
+                    hairSVG = `
+                        <line x1="${cx-4}" y1="${hairY}" x2="${cx-6}" y2="${hairY-9}" stroke="#2d3436" stroke-width="1.5" stroke-linecap="round"/>
+                        <line x1="${cx+4}" y1="${hairY}" x2="${cx+6}" y2="${hairY-9}" stroke="#2d3436" stroke-width="1.5" stroke-linecap="round"/>`;
+                } else if (v.hair === 'messy') {
+                    hairSVG = `
+                        <line x1="${cx-7}" y1="${hairY}" x2="${cx-11}" y2="${hairY-8}" stroke="#2d3436" stroke-width="1.5" stroke-linecap="round"/>
+                        <line x1="${cx-2}" y1="${hairY}" x2="${cx-4}" y2="${hairY-12}" stroke="#2d3436" stroke-width="2" stroke-linecap="round"/>
+                        <line x1="${cx+3}" y1="${hairY}" x2="${cx+2}" y2="${hairY-13}" stroke="#2d3436" stroke-width="2" stroke-linecap="round"/>
+                        <line x1="${cx+7}" y1="${hairY}" x2="${cx+10}" y2="${hairY-7}" stroke="#2d3436" stroke-width="1.5" stroke-linecap="round"/>`;
+                }
+
+                let goggleSVG = '';
+                const eyeY = 26;
+                if (v.eyes === 1) {
+                    goggleSVG = `
+                        <rect x="0" y="${eyeY - 3}" width="${W}" height="6" fill="#636e72" rx="2"/>
+                        <circle cx="${cx}" cy="${eyeY}" r="11" fill="#7f8c8d" stroke="#2d3436" stroke-width="2"/>
+                        <circle cx="${cx}" cy="${eyeY}" r="8" fill="white" stroke="#2d3436" stroke-width="1"/>
+                        <circle class="pupil" cx="${cx}" cy="${eyeY}" r="4" fill="#6c5b3e"/>
+                        <circle class="pupil-dot" cx="${cx}" cy="${eyeY}" r="2" fill="#2d3436"/>
+                        <circle cx="${cx+2}" cy="${eyeY-2}" r="1.5" fill="white" opacity="0.8"/>
+                        <ellipse class="eyelid" cx="${cx}" cy="${eyeY - 4}" rx="8" ry="0" fill="#f1c232"/>`;
+                } else {
+                    const lx = cx - 8, rx = cx + 8;
+                    goggleSVG = `
+                        <rect x="0" y="${eyeY - 2}" width="${W}" height="4" fill="#636e72" rx="1"/>
+                        <rect x="${cx-3}" y="${eyeY - 4}" width="6" height="8" fill="#7f8c8d" rx="1" stroke="#2d3436" stroke-width="0.8"/>
+                        <circle cx="${lx}" cy="${eyeY}" r="9" fill="#7f8c8d" stroke="#2d3436" stroke-width="2"/>
+                        <circle cx="${rx}" cy="${eyeY}" r="9" fill="#7f8c8d" stroke="#2d3436" stroke-width="2"/>
+                        <circle cx="${lx}" cy="${eyeY}" r="6.5" fill="white" stroke="#2d3436" stroke-width="1"/>
+                        <circle cx="${rx}" cy="${eyeY}" r="6.5" fill="white" stroke="#2d3436" stroke-width="1"/>
+                        <circle class="pupil" cx="${lx}" cy="${eyeY}" r="3" fill="#6c5b3e"/>
+                        <circle class="pupil" cx="${rx}" cy="${eyeY}" r="3" fill="#6c5b3e"/>
+                        <circle class="pupil-dot" cx="${lx}" cy="${eyeY}" r="1.5" fill="#2d3436"/>
+                        <circle class="pupil-dot" cx="${rx}" cy="${eyeY}" r="1.5" fill="#2d3436"/>
+                        <circle cx="${lx+2}" cy="${eyeY-2}" r="1.2" fill="white" opacity="0.8"/>
+                        <circle cx="${rx+2}" cy="${eyeY-2}" r="1.2" fill="white" opacity="0.8"/>
+                        <ellipse class="eyelid" cx="${lx}" cy="${eyeY - 3}" rx="6.5" ry="0" fill="#f1c232"/>
+                        <ellipse class="eyelid" cx="${rx}" cy="${eyeY - 3}" rx="6.5" ry="0" fill="#f1c232"/>`;
+                }
+
+                const mouthY = 40;
+                let mouthSVG = `<path class="mouth-path" d="M ${cx-6} ${mouthY} Q ${cx} ${mouthY+7} ${cx+6} ${mouthY}" fill="none" stroke="#2d3436" stroke-width="1.5" stroke-linecap="round"/>`;
+
+                wrap.innerHTML = `
+                <svg viewBox="0 0 ${W} ${H + 25}">
+                    <defs>
+                        <linearGradient id="bodyGrad${this.globalIndex}" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#FFE135"/>
+                            <stop offset="100%" stop-color="#F4C430"/>
+                        </linearGradient>
+                        <linearGradient id="overallGrad${this.globalIndex}" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#4A90D9"/>
+                            <stop offset="100%" stop-color="#2E6EB5"/>
+                        </linearGradient>
+                    </defs>
+
+                    <g class="carry-package" visibility="hidden" transform="translate(${cx - 12}, -5)">
+                        <rect x="0" y="0" width="24" height="18" rx="2" fill="#e17055" stroke="#d63031" stroke-width="1"/>
+                        <rect x="0" y="7" width="24" height="4" fill="#d63031" opacity="0.7" rx="1"/>
+                        <rect x="10" y="0" width="4" height="18" fill="#d63031" opacity="0.7" rx="1"/>
+                    </g>
+
+                    ${hairSVG}
+
+                    <g class="arm-left" transform-origin="${cx - 17} 42">
+                        <path d="M ${cx-16} 42 Q ${cx-24} 50 ${cx-20} 58" stroke="#F4C430" stroke-width="4" fill="none" stroke-linecap="round"/>
+                        <circle cx="${cx-20}" cy="59" r="3" fill="#2d3436"/>
+                    </g>
+                    <g class="arm-right" transform-origin="${cx + 17} 42">
+                        <path d="M ${cx+16} 42 Q ${cx+24} 50 ${cx+20} 58" stroke="#F4C430" stroke-width="4" fill="none" stroke-linecap="round"/>
+                        <circle cx="${cx+20}" cy="59" r="3" fill="#2d3436"/>
+                    </g>
+
+                    <rect x="${cx - 16}" y="7" width="32" height="54" rx="16" ry="16"
+                        fill="url(#bodyGrad${this.globalIndex})" stroke="#D4A017" stroke-width="1"/>
+                    <ellipse cx="${cx - 8}" cy="24" rx="3" ry="17" fill="white" opacity="0.15"/>
+
+                    <path d="M ${cx-16} 44 L ${cx-16} 54 Q ${cx-16} 61 ${cx-9} 61 L ${cx+9} 61 Q ${cx+16} 61 ${cx+16} 54 L ${cx+16} 44 Z"
+                        fill="url(#overallGrad${this.globalIndex})" stroke="#1e5fa0" stroke-width="1"/>
+                    <rect x="${cx-5}" y="49" width="10" height="7" rx="2" fill="#3a7cc7" stroke="#1e5fa0" stroke-width="0.6"/>
+                    <line x1="${cx-9}" y1="44" x2="${cx-7}" y2="37" stroke="#1e5fa0" stroke-width="2" stroke-linecap="round"/>
+                    <line x1="${cx+9}" y1="44" x2="${cx+7}" y2="37" stroke="#1e5fa0" stroke-width="2" stroke-linecap="round"/>
+                    <circle cx="${cx-7}" cy="37" r="1.5" fill="#b0bec5" stroke="#636e72" stroke-width="0.5"/>
+                    <circle cx="${cx+7}" cy="37" r="1.5" fill="#b0bec5" stroke="#636e72" stroke-width="0.5"/>
+
+                    ${goggleSVG}
+                    ${mouthSVG}
+
+                    <g class="leg-left" transform-origin="${cx - 6} 61">
+                        <rect x="${cx-8}" y="61" width="5" height="12" rx="2" fill="url(#overallGrad${this.globalIndex})" stroke="#1e5fa0" stroke-width="0.8"/>
+                        <ellipse cx="${cx-6}" cy="74" rx="5" ry="3" fill="#2d3436"/>
+                    </g>
+                    <g class="leg-right" transform-origin="${cx + 6} 61">
+                        <rect x="${cx+3}" y="61" width="5" height="12" rx="2" fill="url(#overallGrad${this.globalIndex})" stroke="#1e5fa0" stroke-width="0.8"/>
+                        <ellipse cx="${cx+6}" cy="74" rx="5" ry="3" fill="#2d3436"/>
+                    </g>
+                </svg>`;
+                return wrap;
+            }
+
+            findPackage() {
+                let best = null, bestDist = Infinity;
+                for (const pkg of this.level.packages) {
+                    if (pkg.claimed || pkg.delivered) continue;
+                    const d = Math.abs(pkg.x - this.x);
+                    if (d < bestDist) { bestDist = d; best = pkg; }
+                }
+                return best;
+            }
+
+            update(dt) {
+                const W = 60, cx = W / 2;
+                const rect = this.level.element.getBoundingClientRect();
+                const vmin = getVmin();
+                
+                this.levelWidth = rect.width;
+                const deliverX = this.levelWidth - 12 * vmin;
+                const minionW = 8 * vmin;
+
+                switch (this.state) {
+                    case 'idle':
+                        this.idleTimer -= 0.016;
+                        
+                        // Manter wander na área central (longe das zonas)
+                        const safeMinX = 18 * vmin;
+                        const safeMaxX = this.levelWidth - 18 * vmin;
+                        
+                        if (Math.abs(this.x - this.idleWanderX) < 8) {
+                            this.idleWanderX = safeMinX + Math.random() * (safeMaxX - safeMinX);
+                        }
+                        this.moveToward(this.idleWanderX, this.maxSpeed * 0.3);
+
+                        if (this.idleTimer <= 0) {
+                            const pkg = this.findPackage();
+                            if (pkg) {
+                                pkg.claimed = true;
+                                this.targetPackage = pkg;
+                                this.state = 'goToPackage';
+                            } else {
+                                this.idleTimer = 0.2 + Math.random() * 0.3;
+                            }
+                        }
+                        break;
+
+                    case 'goToPackage':
+                        if (!this.targetPackage) { this.state = 'idle'; break; }
+                        const pkgCenterX = this.targetPackage.x + this.targetPackage.w / 2;
+                        this.moveToward(pkgCenterX, this.maxSpeed);
+
+                        if (Math.abs(this.x + minionW / 2 - pkgCenterX) < 8) {
+                            this.state = 'pickUp';
+                            this.pickUpTimer = 0.4;
+                        }
+                        break;
+
+                    case 'pickUp':
+                        this.pickUpTimer -= 0.016;
+                        this.vx *= 0.8;
+                        if (this.pickUpTimer <= 0) {
+                            this.targetPackage.pickedUp = true;
+                            this.targetPackage.element.style.opacity = '0';
+                            const c = this.targetPackage.color;
+                            const cg = this.carryGroup;
+                            cg.setAttribute('visibility', 'visible');
+                            cg.querySelector('rect').setAttribute('fill', c.box);
+                            cg.querySelector('rect').setAttribute('stroke', c.tape);
+                            cg.querySelectorAll('rect')[1].setAttribute('fill', c.tape);
+                            cg.querySelectorAll('rect')[2].setAttribute('fill', c.tape);
+                            this.state = 'deliver';
+                        }
+                        break;
+
+                    case 'deliver':
+                        this.moveToward(deliverX, this.maxSpeed * 0.7);
+
+                        if (Math.abs(this.x - deliverX) < 12) {
+                            this.carryGroup.setAttribute('visibility', 'hidden');
+                            if (this.targetPackage) {
+                                this.targetPackage.delivered = true;
+                                this.targetPackage.fadeOut();
+                                this.level.deliveredCount++;
+                                updateCounters();
+                                
+                                if (this.level.nextLevel) {
+                                    this.level.nextLevel.spawnPackage();
+                                }
+                            }
+                            this.targetPackage = null;
+                            this.state = 'goBack';
+                            this.idleWanderX = 15 * vmin + Math.random() * (this.levelWidth - 30 * vmin);
+                        }
+                        break;
+
+                    case 'goBack':
+                        // Voltar para área central
+                        const centerMinX = 18 * vmin;
+                        const centerMaxX = this.levelWidth - 18 * vmin;
+                        if (this.idleWanderX < centerMinX || this.idleWanderX > centerMaxX) {
+                            this.idleWanderX = centerMinX + Math.random() * (centerMaxX - centerMinX);
+                        }
+                        this.moveToward(this.idleWanderX, this.maxSpeed * 0.85);
+                        if (Math.abs(this.x - this.idleWanderX) < 12) {
+                            this.state = 'idle';
+                            this.idleTimer = 0.1 + Math.random() * 0.4;
+                        }
+                        break;
+                }
+
+                this.vx *= this.friction;
+                this.x += this.vx;
+                this.x = Math.max(1 * vmin, Math.min(this.levelWidth - minionW - 2 * vmin, this.x));
+
+                const speed = Math.abs(this.vx);
+
+                if (speed > 0.08) this.facingRight = this.vx > 0;
+                const flipX = this.facingRight ? 1 : -1;
+
+                let targetTilt = this.vx * 4;
+                targetTilt = Math.max(-10, Math.min(10, targetTilt));
+                this.tilt += (targetTilt - this.tilt) * 0.1;
+
+                this.bobPhase += this.bobSpeed * (1 + speed * 0.5);
+                const bob = Math.sin(this.bobPhase) * (0.8 + speed * 0.4);
+
+                const speedRatio = speed / (this.maxSpeed + 0.01);
+                const scX = 1 + speedRatio * 0.03;
+                const scY = 1 - speedRatio * 0.02;
+
+                this.element.style.left = this.x + 'px';
+                this.element.style.top = (this.y + bob) + 'px';
+                this.element.style.transform = `scaleX(${flipX * scX}) scaleY(${scY}) rotate(${this.tilt * flipX}deg)`;
+
+                if (speed > 0.1) {
+                    this.walkPhase += speed * 0.22;
+                    const la = Math.sin(this.walkPhase) * 16;
+                    const ra = Math.sin(this.walkPhase + Math.PI) * 16;
+                    this.leftLeg.setAttribute('transform', `rotate(${la} ${cx - 6} 61)`);
+                    this.rightLeg.setAttribute('transform', `rotate(${ra} ${cx + 6} 61)`);
+                } else {
+                    this.leftLeg.setAttribute('transform', `rotate(0 ${cx - 6} 61)`);
+                    this.rightLeg.setAttribute('transform', `rotate(0 ${cx + 6} 61)`);
+                }
+
+                if (this.state === 'deliver') {
+                    this.leftArm.setAttribute('transform', `rotate(-18 ${cx - 17} 42)`);
+                    this.rightArm.setAttribute('transform', `rotate(18 ${cx + 17} 42)`);
+                } else if (speed > 0.1) {
+                    const armL = Math.sin(this.walkPhase + Math.PI) * 12;
+                    const armR = Math.sin(this.walkPhase) * 12;
+                    this.leftArm.setAttribute('transform', `rotate(${armL} ${cx - 17} 42)`);
+                    this.rightArm.setAttribute('transform', `rotate(${armR} ${cx + 17} 42)`);
+                } else {
+                    this.leftArm.setAttribute('transform', `rotate(0 ${cx - 17} 42)`);
+                    this.rightArm.setAttribute('transform', `rotate(0 ${cx + 17} 42)`);
+                }
+
+                const lookX = this.vx * 2.5;
+                const maxP = this.variant.eyes === 1 ? 3 : 2;
+                const pOffX = Math.max(-maxP, Math.min(maxP, lookX));
+                this.pupilEls.forEach(p => { p.style.transform = `translate(${pOffX}px, 0px)`; });
+                this.element.querySelectorAll('.pupil-dot').forEach(p => { p.style.transform = `translate(${pOffX}px, 0px)`; });
+
+                this.blinkTimer -= 0.016;
+                if (this.blinkTimer <= 0 && !this.isBlinking) {
+                    this.isBlinking = true;
+                    this.blinkDuration = 0.15;
+                }
+                if (this.isBlinking) {
+                    this.blinkDuration -= 0.016;
+                    const maxRy = this.variant.eyes === 1 ? 8 : 6.5;
+                    const lidRy = this.blinkDuration > 0.075
+                        ? (0.15 - this.blinkDuration) / 0.075 * maxRy
+                        : this.blinkDuration / 0.075 * maxRy;
+                    this.eyelidEls.forEach(e => e.setAttribute('ry', lidRy));
+                    if (this.blinkDuration <= 0) {
+                        this.isBlinking = false;
+                        this.blinkTimer = 2 + Math.random() * 5;
+                        this.eyelidEls.forEach(e => e.setAttribute('ry', 0));
+                    }
+                }
+
+                if (this.mouthPath) {
+                    const mouthY = 40;
+                    if (this.state === 'deliver') {
+                        this.mouthPath.setAttribute('d', `M ${cx-4} ${mouthY+1} Q ${cx} ${mouthY+6} ${cx+4} ${mouthY+1}`);
+                    } else if (speed > 0.6) {
+                        this.mouthPath.setAttribute('d', `M ${cx-7} ${mouthY} Q ${cx} ${mouthY+10} ${cx+7} ${mouthY}`);
+                    } else {
+                        this.mouthPath.setAttribute('d', `M ${cx-5} ${mouthY} Q ${cx} ${mouthY+6} ${cx+5} ${mouthY}`);
+                    }
+                }
+            }
+
+            moveToward(targetX, speed) {
+                const dx = targetX - this.x;
+                const dist = Math.abs(dx);
+                const factor = Math.min(dist / 50, 1);
+                const accel = 0.12 * factor;
+                if (dx > 2) this.vx += accel * speed;
+                else if (dx < -2) this.vx -= accel * speed;
+            }
+        }
+        Minion.globalIndex = 0;
+
+        // ========== CLASSE NÍVEL ==========
+        class PipelineLevel {
+            constructor(levelNum, elementId) {
+                this.levelNum = levelNum;
+                this.element = document.getElementById(elementId);
+                this.packages = [];
+                this.minions = [];
+                this.deliveredCount = 0;
+                this.nextLevel = null;
+                this.spawnTimer = 0;
+            }
+
+            init() {
+                for (let i = 0; i < MINIONS_PER_LEVEL; i++) {
+                    this.minions.push(new Minion(i, this));
+                }
+                if (this.levelNum === 1) {
+                    for (let i = 0; i < 2; i++) {
+                        this.spawnPackage();
+                    }
+                }
+            }
+
+            spawnPackage() {
+                this.packages.push(new Package(this));
+            }
+
+            update(dt) {
+                if (this.levelNum === 1) {
+                    this.spawnTimer += 0.016;
+                    if (this.spawnTimer > 3) {
+                        this.spawnTimer = 0;
+                        const unclaimed = this.packages.filter(p => !p.claimed && !p.delivered);
+                        if (unclaimed.length < 2) {
+                            this.spawnPackage();
+                        }
+                    }
+                }
+
+                for (const m of this.minions) {
+                    m.update(dt);
+                }
+            }
+        }
+
+        // ========== CONTADORES ==========
+        function updateCounters() {
+            document.getElementById('count1').textContent = levels[0].deliveredCount;
+            document.getElementById('count2').textContent = levels[1].deliveredCount;
+            document.getElementById('count3').textContent = levels[2].deliveredCount;
+            document.getElementById('countTotal').textContent = levels[2].deliveredCount;
+        }
+
+        // ========== INICIALIZAÇÃO ==========
+        const levels = [
+            new PipelineLevel(1, 'level1'),
+            new PipelineLevel(2, 'level2'),
+            new PipelineLevel(3, 'level3'),
+        ];
+
+        levels[0].nextLevel = levels[1];
+        levels[1].nextLevel = levels[2];
+        levels[2].nextLevel = null;
+
+        // Recalcular posições ao redimensionar
+        window.addEventListener('resize', () => {
+            for (const level of levels) {
+                for (const m of level.minions) {
+                    m.recalculatePosition();
+                }
+            }
+        });
+
+        setTimeout(() => {
+            levels.forEach(l => l.init());
+        }, 100);
+
+        // ========== LOOP PRINCIPAL ==========
+        let lastTime = performance.now();
+        function animate(now) {
+            const dt = Math.min((now - lastTime) / 16.67, 3);
+            lastTime = now;
+
+            for (const level of levels) {
+                level.update(dt);
+            }
+
+            requestAnimationFrame(animate);
+        }
+        setTimeout(() => requestAnimationFrame(animate), 150);
+    </script>
+</body>
+</html>

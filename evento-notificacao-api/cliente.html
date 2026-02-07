@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Cliente WebSocket - Eventos</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+</head>
+<body>
+    <h1>Notificações de Eventos</h1>
+    <div id="eventos"></div>
+    
+    <script>
+        var socket = new SockJS('http://localhost:8080/ws-eventos');
+        var stompClient = Stomp.over(socket);
+        
+        stompClient.connect({}, function(frame) {
+            console.log('Conectado: ' + frame);
+            
+            // Inscrever em todos os eventos
+            stompClient.subscribe('/topic/eventos', function(message) {
+                var evento = JSON.parse(message.body);
+                mostrarEvento(evento);
+            });
+        });
+        
+        function mostrarEvento(evento) {
+            var div = document.getElementById('eventos');
+            var p = document.createElement('p');
+            p.textContent = `[${evento.dataHora}] ${evento.tipoEvento}: ${evento.mensagem}`;
+            div.appendChild(p);
+        }
+    </script>
+</body>
+</html>
